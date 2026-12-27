@@ -113,7 +113,7 @@ public final class KafkaEndOffsetProbe implements EndOffsetProbe {
             }
             return out;
         } catch (RuntimeException e) {
-            LOG.warn("probe: could not read end offsets for topic '{}'; keeping previous targets", topic, e);
+            LOG.warn("probe: could not read end offsets for topic '{}'; will retry", topic, e);
             return null;
         }
     }

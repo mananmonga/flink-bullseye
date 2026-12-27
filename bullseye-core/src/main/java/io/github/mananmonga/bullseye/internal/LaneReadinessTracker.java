@@ -122,7 +122,8 @@ public final class LaneReadinessTracker extends KeyedProcessFunction<Integer, La
 
         Map<Integer, Long> epochTargets = targetsFor(epoch, now);
         if (epochTargets == null) {
-            timers.registerProcessingTimeTimer(now + PROBE_RETRY_MILLIS);
+            // Shared by every call inside one backoff window, so an outage does not pile up timers.
+            timers.registerProcessingTimeTimer(nextProbeAllowedAt);
             return;
         }
         declareEmptyPartitions(epochTargets, epoch, partition, out);
@@ -147,15 +148,15 @@ public final class LaneReadinessTracker extends KeyedProcessFunction<Integer, La
     }
 
     /**
-     * Targets for {@code epoch}, probing at most once per epoch per subtask. On a {@code null}
-     * probe keeps the previous targets (if any) and backs off before probing again.
+     * Targets for {@code epoch}, probing at most once per epoch per subtask. Returns {@code null}
+     * while the probe is failing: an earlier epoch's targets cannot show that this one is complete.
      */
     private Map<Integer, Long> targetsFor(long epoch, long now) {
         if (cachedEpoch == epoch) {
             return targets;
         }
         if (now < nextProbeAllowedAt) {
-            return targets; // still backing off from a failed probe; previous targets or null
+            return null; // still backing off from a failed probe
         }
         EndOffsetProbe probe = lane.probe();
         Map<Integer, Long> result;
@@ -164,16 +165,14 @@ public final class LaneReadinessTracker extends KeyedProcessFunction<Integer, La
             result = probe.probe();
         } catch (RuntimeException e) {
             // The contract says return null, not throw; be forgiving rather than fail the task.
-            LOG.warn("lane '{}': probe threw; keeping previous targets", lane.id(), e);
+            LOG.warn("lane '{}': probe threw", lane.id(), e);
             result = null;
         }
         if (result == null) {
             probeFailures.inc();
             nextProbeAllowedAt = now + PROBE_RETRY_MILLIS;
-            if (targets != null) {
-                LOG.warn("lane '{}': probe returned null for epoch {}; reusing previous targets", lane.id(), epoch);
-            }
-            return targets;
+            LOG.warn("lane '{}': no end offsets for epoch {}; staying not-ready", lane.id(), epoch);
+            return null;
         }
         targets = result;
         cachedEpoch = epoch;

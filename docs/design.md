@@ -155,10 +155,10 @@ Each is load-bearing and non-obvious. A well-meaning simplification breaks each 
    exists to catch. Anchor to "how long has this subtask actually been stuck".
 4. **Epochs are derived (`floorDiv(now, interval)`), not coordinated.** No leader, no handshake, no
    shared counter; subtasks milliseconds apart still agree.
-5. **A failed probe returns `null` and keeps the previous targets.** Never throw (fails the task),
+5. **A failed probe returns `null` and the lane stays not-ready.** Never throw (fails the task),
    never guess high (holds against a target that may not exist), never guess low (opens on a claim
-   we cannot support). Re-probing backs off for a few seconds and happens on the next undeclared
-   partition's record, not on every record.
+   we cannot support; an earlier epoch's targets are such a guess). Re-probing backs off for a few
+   seconds. A long outage ends in the idle backstop, which is logged.
 6. **Absence counts as not-ready.** Expected partition counts are probed at submission rather than
    inferred from markers seen so far. Partitions the probe reports as empty are declared ready on
    their behalf by whichever key first computes the epoch's targets; a lane whose partitions are

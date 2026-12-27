@@ -21,8 +21,8 @@ import java.util.Map;
  *       offset the next record written to it would receive. An empty partition reports {@code 0}.
  *   <li>Every partition of the lane must be present. A partition the probe omits is treated as
  *       <em>not ready</em> — absence never counts as ready.
- *   <li>{@code null} means "cannot tell right now". The tracker keeps the previous epoch's targets
- *       (or, if there are none yet, stays not-ready) and retries later. <b>Never throw</b> from a
+ *   <li>{@code null} means "cannot tell right now". The tracker stays not-ready for the epoch and
+ *       retries later. <b>Never throw</b> from a
  *       transient failure: an exception fails the task, and a guessed value either holds the main
  *       stream against a target that may not exist (guess high) or opens the barrier on a claim it
  *       cannot support (guess low).
@@ -36,7 +36,7 @@ public interface EndOffsetProbe extends Serializable {
     /**
      * Current exclusive end offset per partition, or {@code null} if it cannot be determined now.
      *
-     * @return partition → exclusive end offset, or {@code null} to keep the previous targets
+     * @return partition → exclusive end offset, or {@code null} if unknown
      */
     Map<Integer, Long> probe();
 }
