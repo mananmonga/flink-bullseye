@@ -105,26 +105,21 @@ class LaneReadinessTrackerTest {
     }
 
     @Test
-    void nullProbeKeepsPreviousTargetsAndBacksOff() throws Exception {
+    void failedProbeNeverDeclaresAgainstAnEarlierEpochsTargets() throws Exception {
         StubProbe probe = StubProbe.of(2, 1, 1);
         start(probe, true);
         record(0, 1);
         assertThat(markers()).hasSize(1);
-        assertThat(probe.calls()).isEqualTo(1);
 
         probe.failing(true);
-        tick(INTERVAL); // epoch 11: probe fails, previous targets reused → partition 0 re-declares
+        tick(INTERVAL); // epoch 11: probe fails
+        record(1, 0); // inside the backoff window: no re-probe
         assertThat(probe.calls()).isEqualTo(2);
-        assertThat(markers().stream().filter(m -> m.epoch == 11).map(m -> m.partition)).containsExactly(0);
+        assertThat(markers()).noneMatch(m -> m.epoch == 11);
 
-        record(1, 0); // inside the backoff window: no re-probe, stale targets still answer
-        assertThat(probe.calls()).isEqualTo(2);
-        assertThat(markers().stream().filter(m -> m.epoch == 11).map(m -> m.partition)).containsExactly(0, 1);
-
+        probe.failing(false);
         tick(LaneReadinessTracker.PROBE_RETRY_MILLIS);
-        record(2, 0); // backoff elapsed and an undeclared partition asks: re-probe (still failing)
-        assertThat(probe.calls()).isEqualTo(3);
-        assertThat(markers().stream().filter(m -> m.epoch == 11).map(m -> m.partition)).containsExactly(0, 1, 2);
+        assertThat(markers().stream().filter(m -> m.epoch == 11).map(m -> m.partition)).contains(0);
     }
 
     @Test
