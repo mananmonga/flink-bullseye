@@ -139,7 +139,7 @@ public final class LaneReadinessTracker extends KeyedProcessFunction<Integer, La
         Long highest = highestOffset.value();
         long consumedTo = highest == null ? 0L : highest + 1;
         if (consumedTo >= target) {
-            out.collect(new LaneReady(lane.id(), partition, epoch));
+            out.collect(new LaneReady(lane.id(), partition, epoch, partitionCount(epochTargets)));
             declaredEpoch.update(epoch);
             markers.inc();
         }
@@ -182,6 +182,10 @@ public final class LaneReadinessTracker extends KeyedProcessFunction<Integer, La
         return targets;
     }
 
+    private static int partitionCount(Map<Integer, Long> targets) {
+        return targets.keySet().stream().mapToInt(Integer::intValue).max().orElse(-1) + 1;
+    }
+
     private void declareEmptyPartitions(
             Map<Integer, Long> epochTargets, long epoch, int currentPartition, Collector<LaneReady> out) {
         if (emptyDeclaredEpoch >= epoch) {
@@ -190,7 +194,7 @@ public final class LaneReadinessTracker extends KeyedProcessFunction<Integer, La
         emptyDeclaredEpoch = epoch;
         for (Map.Entry<Integer, Long> e : epochTargets.entrySet()) {
             if (e.getValue() <= 0 && e.getKey() != currentPartition) {
-                out.collect(new LaneReady(lane.id(), e.getKey(), epoch));
+                out.collect(new LaneReady(lane.id(), e.getKey(), epoch, partitionCount(epochTargets)));
                 markers.inc();
             }
         }

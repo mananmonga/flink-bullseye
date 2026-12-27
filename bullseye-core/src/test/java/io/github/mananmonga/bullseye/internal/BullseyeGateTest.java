@@ -81,6 +81,18 @@ class BullseyeGateTest {
     }
 
     @Test
+    void waitsForPartitionsAddedAfterSubmission() throws Exception {
+        start(gate(false, true));
+        main("a");
+        harness.processElement2(new StreamRecord<>(new LaneReady("rule", 0, 10, 3)));
+        ready("rule", 1, 10);
+        ready("portfolio", 0, 10);
+        assertThat(out()).as("rule partition 2 has not declared").isEmpty();
+        ready("rule", 2, 10);
+        assertThat(out()).containsExactly("a");
+    }
+
+    @Test
     void reArmsAtTheEpochBoundary() throws Exception {
         start(gate(false, true));
         allReady(10);

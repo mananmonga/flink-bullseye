@@ -202,6 +202,11 @@ public final class BullseyeGate<T> extends BroadcastProcessFunction<T, LaneReady
         if (previous == null || marker.epoch > previous) {
             ready.put(key, marker.epoch);
         }
+        String countKey = Readiness.countKey(marker.lane);
+        Long count = ready.get(countKey);
+        if (count == null || marker.partitions > count) {
+            ready.put(countKey, (long) marker.partitions);
+        }
         if (isOpen(ready, clock.millis())) {
             drain(out);
         }
