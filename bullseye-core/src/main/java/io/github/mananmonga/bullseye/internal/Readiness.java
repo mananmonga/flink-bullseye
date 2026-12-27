@@ -29,6 +29,17 @@ public final class Readiness {
         return lane + ":" + partition;
     }
 
+    /** Broadcast-state key holding the largest partition count any marker of a lane has reported. */
+    public static String countKey(String lane) {
+        return lane + ":#partitions";
+    }
+
+    /** The declared partition count, raised if the topic has grown since the job was submitted. */
+    private static long required(Lane lane, DeclaredEpochs declared) throws Exception {
+        Long seen = declared.get(countKey(lane.id()));
+        return seen == null ? lane.expectedPartitions() : Math.max(seen, lane.expectedPartitions());
+    }
+
     /**
      * @return {@code true} iff every expected partition of every lane has declared {@code epoch}
      *     or later. Absence counts as not ready.
@@ -36,7 +47,7 @@ public final class Readiness {
     public static boolean allReady(Collection<Lane> lanes, long epoch, DeclaredEpochs declared)
             throws Exception {
         for (Lane lane : lanes) {
-            for (int p = 0; p < lane.expectedPartitions(); p++) {
+            for (int p = 0, n = (int) required(lane, declared); p < n; p++) {
                 Long e = declared.get(key(lane.id(), p));
                 if (e == null || e < epoch) {
                     return false;
@@ -51,7 +62,7 @@ public final class Readiness {
             throws Exception {
         List<String> out = new ArrayList<>();
         for (Lane lane : lanes) {
-            for (int p = 0; p < lane.expectedPartitions(); p++) {
+            for (int p = 0, n = (int) required(lane, declared); p < n; p++) {
                 String k = key(lane.id(), p);
                 Long e = declared.get(k);
                 if (e == null || e < epoch) {

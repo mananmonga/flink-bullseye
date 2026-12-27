@@ -19,8 +19,15 @@ public final class LaneReady {
     public String lane;
     public int partition;
     public long epoch;
+    /** Partition count the probe saw. Not part of the marker's identity. */
+    public int partitions;
 
     public LaneReady() {}
+
+    public LaneReady(String lane, int partition, long epoch, int partitions) {
+        this(lane, partition, epoch);
+        this.partitions = partitions;
+    }
 
     public LaneReady(String lane, int partition, long epoch) {
         this.lane = lane;
