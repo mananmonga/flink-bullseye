@@ -17,10 +17,10 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * {@link EndOffsetProbe} for a Kafka topic: {@code partitionsFor} + {@code endOffsets} on a
+ * {@link EndOffsetProbe} for a Kafka topic: {@code partitionsFor}, {@code endOffsets} and {@code beginningOffsets} on a
  * short-lived consumer built from the supplied config.
  *
- * <p>Each call builds a consumer, makes two blocking round-trips and closes it, on the task
+ * <p>Each call builds a consumer, makes three blocking round-trips and closes it, on the task
  * thread. That is acceptable only because the tracker calls it at most once per subtask per epoch;
  * do not call it from anywhere hotter.
  *
@@ -107,9 +107,13 @@ public final class KafkaEndOffsetProbe implements EndOffsetProbe {
             List<TopicPartition> tps =
                     partitions.stream().map(p -> new TopicPartition(topic, p.partition())).collect(Collectors.toList());
             Map<TopicPartition, Long> ends = consumer.endOffsets(tps);
+            Map<TopicPartition, Long> beginnings = consumer.beginningOffsets(tps);
             Map<Integer, Long> out = new HashMap<>(ends.size());
             for (Map.Entry<TopicPartition, Long> e : ends.entrySet()) {
-                out.put(e.getKey().partition(), e.getValue());
+                // Retention can delete every record and leave the end offset above zero. Nothing is
+                // left to consume there, so report it as empty or it would never become ready.
+                boolean empty = beginnings.get(e.getKey()) >= e.getValue();
+                out.put(e.getKey().partition(), empty ? 0L : e.getValue());
             }
             return out;
         } catch (RuntimeException e) {
