@@ -30,6 +30,9 @@ class KafkaEndOffsetProbeTest {
         }
         c.updatePartitions(topic, infos);
         c.updateEndOffsets(endOffsets);
+        java.util.HashMap<TopicPartition, Long> beginnings = new java.util.HashMap<>();
+        endOffsets.keySet().forEach(tp -> beginnings.put(tp, 0L));
+        c.updateBeginningOffsets(beginnings);
         return c;
     }
 
@@ -37,6 +40,16 @@ class KafkaEndOffsetProbeTest {
     void readsExclusiveEndOffsetPerPartition() {
         KafkaEndOffsetProbe probe = KafkaEndOffsetProbe.of("rules", CONFIG, cfg -> mock("rules", 5, 0, 12));
         assertThat(probe.probe()).containsExactlyInAnyOrderEntriesOf(Map.of(0, 5L, 1, 0L, 2, 12L));
+    }
+
+    @Test
+    void partitionEmptiedByRetentionReportsZero() {
+        KafkaEndOffsetProbe probe = KafkaEndOffsetProbe.of("rules", CONFIG, cfg -> {
+            MockConsumer<byte[], byte[]> c = mock("rules", 5, 7);
+            c.updateBeginningOffsets(Map.of(new TopicPartition("rules", 1), 7L));
+            return c;
+        });
+        assertThat(probe.probe()).containsExactlyInAnyOrderEntriesOf(Map.of(0, 5L, 1, 0L));
     }
 
     @Test
