@@ -207,6 +207,29 @@ public final class BullseyeGate<T> extends BroadcastProcessFunction<T, LaneReady
         }
     }
 
+    /**
+     * Called once no more input can arrive. Anything still buffered has to leave now or be lost:
+     * it is released with an ERROR, or the task fails if {@code failOnOverflow} asked for that.
+     */
+    void flush(ReadOnlyBroadcastState<String, Long> ready, Collector<T> out) throws Exception {
+        if (buffer.isEmpty()) {
+            return;
+        }
+        long now = clock.millis();
+        if (!isOpen(ready, now)) {
+            List<String> missing = Readiness.missing(lanes, epochs.epochAt(now), ready::get);
+            if (failOnOverflow) {
+                throw new IllegalStateException(
+                        "input ended with " + buffer.size() + " records still held, waiting for " + missing);
+            }
+            LOG.error(
+                    "input ended with the barrier closed; releasing {} records UNGATED. Missing: {}",
+                    buffer.size(),
+                    missing);
+        }
+        drain(out);
+    }
+
     private boolean isOpen(ReadOnlyBroadcastState<String, Long> ready, long now) throws Exception {
         if (!enabled) {
             lastOpen = true;

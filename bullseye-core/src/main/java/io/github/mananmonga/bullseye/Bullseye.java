@@ -1,6 +1,7 @@
 package io.github.mananmonga.bullseye;
 
 import io.github.mananmonga.bullseye.internal.BullseyeGate;
+import io.github.mananmonga.bullseye.internal.BullseyeGateOperator;
 import io.github.mananmonga.bullseye.internal.LaneOffset;
 import io.github.mananmonga.bullseye.internal.LaneReadinessTracker;
 import io.github.mananmonga.bullseye.internal.LaneReady;
@@ -13,7 +14,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import org.apache.flink.api.common.typeinfo.TypeInformation;
-import org.apache.flink.streaming.api.datastream.BroadcastStream;
 import org.apache.flink.streaming.api.datastream.DataStream;
 import org.apache.flink.streaming.api.datastream.SingleOutputStreamOperator;
 import org.apache.flink.util.function.SerializableFunction;
@@ -219,7 +219,6 @@ public final class Bullseye<T> {
             laneSpecs.add(r.lane);
         }
 
-        BroadcastStream<LaneReady> broadcast = markers.broadcast(BullseyeGate.READY_STATE);
         BullseyeGate<T> gate =
                 new BullseyeGate<>(
                         laneSpecs,
@@ -231,7 +230,9 @@ public final class Bullseye<T> {
                         idleBackstop.toMillis(),
                         enabled);
         SingleOutputStreamOperator<T> gated =
-                main.connect(broadcast).process(gate, type).uid(barrierUid).name("bullseye");
+                main.connect(markers.broadcast())
+                        .transform("bullseye", type, new BullseyeGateOperator<>(gate))
+                        .uid(barrierUid);
         if (main.getParallelism() > 0) {
             // Keep the gate forward-chained to main so arrival order and per-subtask buffer sizing
             // are what the caller expects.

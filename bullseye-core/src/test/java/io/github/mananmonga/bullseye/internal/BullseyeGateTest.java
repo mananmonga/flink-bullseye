@@ -185,6 +185,24 @@ class BullseyeGateTest {
     }
 
     @Test
+    void finishReleasesWhatIsStillHeld() throws Exception {
+        harness = new TwoInputStreamOperatorTestHarness<>(new BullseyeGateOperator<>(gate(false, true)));
+        harness.open();
+        main("a");
+        main("b");
+        harness.getOperator().finish();
+        assertThat(out()).containsExactly("a", "b");
+    }
+
+    @Test
+    void finishFailsInsteadWhenAsked() throws Exception {
+        harness = new TwoInputStreamOperatorTestHarness<>(new BullseyeGateOperator<>(gate(true, true)));
+        harness.open();
+        main("a");
+        assertThatThrownBy(() -> harness.getOperator().finish()).isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
     void disabledIsPassthrough() throws Exception {
         start(gate(false, false));
         main("a");
